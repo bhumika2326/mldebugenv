@@ -1,0 +1,73 @@
+name: mldebugenv
+version: "1.0.0"
+description: >
+  OpenEnv RL environment where an AI agent diagnoses and repairs broken
+  machine learning pipelines. Agent submits Python code patches as actions
+  and receives reward proportional to metric improvement.
+author: MLDebugEnv
+license: MIT
+tags: [machine-learning, debugging, tabular-data, reinforcement-learning, real-world]
+
+api:
+  reset:
+    endpoint: POST /reset
+    request:
+      task_name: {type: string, enum: [task1_data_bug, task2_pipeline_fix, task3_end_to_end], default: task1_data_bug}
+    response:
+      observation: {type: object}
+      task: {type: string}
+      available_tasks: {type: array}
+
+  step:
+    endpoint: POST /step
+    request:
+      action: {type: string, description: "Python code to execute in sandbox"}
+    response:
+      reward: {type: number, minimum: 0.0, maximum: 1.0}
+      done: {type: boolean}
+      score: {type: number}
+      output: {type: string}
+      observation: {type: object}
+
+  state:
+    endpoint: GET /state
+    response:
+      current_task: {type: string}
+      available_tasks: {type: array}
+      episode_scores: {type: object}
+      task_state: {type: object}
+
+tasks:
+  - name: task1_data_bug
+    difficulty: easy
+    description: "Fix missing value handling. Target: accuracy >= 0.72"
+    reward_formula: "min(accuracy / 0.72, 1.0)"
+    dataset: sklearn breast_cancer (8% NaN injected)
+
+  - name: task2_pipeline_fix
+    difficulty: medium
+    description: "Remove leakage feature + fix n_estimators. Target: cv_accuracy >= 0.84"
+    reward_formula: "min(cv_accuracy / 0.84, 1.0)"
+    dataset: sklearn wine (target_copy leakage injected)
+
+  - name: task3_end_to_end
+    difficulty: hard
+    description: "Fix scaling + class imbalance + train-set leakage. Target: F1 >= 0.88"
+    reward_formula: "0.7*min(f1/0.88,1) + 0.1*scaling + 0.1*cv + 0.1*class_weight"
+    dataset: sklearn breast_cancer (4:1 class imbalance)
+
+infrastructure:
+  framework: fastapi
+  port: 7860
+  deployment: huggingface-spaces
+  container: docker
+  min_vcpu: 1
+  min_memory_gb: 2
+  max_inference_minutes: 20
+
+env_vars:
+  API_BASE_URL: {description: "LLM API base URL (OpenAI-compatible)", required: true}
+  MODEL_NAME:   {description: "Model identifier", required: true}
+  HF_TOKEN:     {description: "Hugging Face API token", required: true}
+  ENV_URL:      {description: "Running environment URL", default: "http://localhost:7860"}
+  MAX_STEPS:    {description: "Max steps per episode", default: "8"}
